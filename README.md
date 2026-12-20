@@ -64,19 +64,24 @@ SELECT version();
 
 If you get `FATAL: database "awspgdb" does not exist`, use `PGDATABASE=postgres`. The default database is `postgres`.
 
-## 6. Create roles and least-privilege access
+## 6. Create a sample schema and check the indexes
 
-This step runs after step 7, because `sql/02_roles.sql` grants on the `lab` schema that step 7 creates. Run `sql/02_roles.sql` as the master user. It creates a read-only role and a read-write application role. Set their passwords from inside psql with `\password app_user` and `\password lab_reader`, so the password never goes into a file. The script is not idempotent: run it once per instance, and drop the roles first with `sql/99_cleanup.sql` if you need to start over.
+Run `sql/03_sample_schema.sql` as the master user. It builds a small schema with a `jsonb` column, a GIN index for containment queries, a BRIN index on a time-ordered table, and a foreign key with its supporting index. Then run the checks in `sql/04_checks.sql`.
+
+```bash
+psql "host=$PGHOST port=$PGPORT dbname=$PGDATABASE user=$PGUSER sslmode=require" -f sql/03_sample_schema.sql
+psql "host=$PGHOST port=$PGPORT dbname=$PGDATABASE user=$PGUSER sslmode=require" -f sql/04_checks.sql
+```
+
+## 7. Create roles and least-privilege access
+
+Run `sql/02_roles.sql` as the master user, after step 6, because it grants on the `lab` schema that step 6 creates. It creates two login roles: `lab_reader` (read-only) and `app_user` (read and write). Set their passwords from inside psql with `\password lab_reader` and `\password app_user`, so a password never goes into a file. The script is safe to run again: it creates each role only if it is missing.
 
 ```bash
 psql "host=$PGHOST port=$PGPORT dbname=$PGDATABASE user=$PGUSER sslmode=require" -f sql/02_roles.sql
 ```
 
 Permissions must be granted at three levels: the database, the schema, and the table. A role with only table-level grants still cannot reach the table if it lacks access to the schema.
-
-## 7. Create a sample schema and check the indexes
-
-Run `sql/03_sample_schema.sql` first, then step 6. It builds a small schema with a `jsonb` column, a GIN index for containment queries, a BRIN index on a time-ordered table, and a foreign key with its supporting index. Then run the checks in `sql/04_checks.sql`.
 
 ## 8. Clean up (required to stop charges)
 
@@ -102,7 +107,7 @@ scripts/connect.sh        psql connection with TLS
 scripts/allow_my_ip.sh    adds a 5432 inbound rule for your current IP (AWS CLI)
 scripts/delete_instance.sh deletes the instance only with CONFIRM_DELETE set
 sql/01_first_queries.sql  first queries after connecting
-sql/02_roles.sql          read-only and read-write roles
+sql/02_roles.sql          read-only and read-write login roles (run after 03)
 sql/03_sample_schema.sql  sample tables, jsonb, GIN, BRIN, foreign key index
 sql/04_checks.sql         checks on the sample schema
 sql/99_cleanup.sql        drops the lab objects
